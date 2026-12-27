@@ -1,0 +1,180 @@
+# ============================================================================
+#  FrameNotes theme
+#
+#  Lines that start with # are notes. FrameNotes skips them.
+#  To use a setting that has a # in front, remove the #.
+#  Everything is optional: whatever you leave out keeps its normal look.
+#  map.png shows where each numbered colour and picture ends up.
+# ============================================================================
+
+[theme]
+name = "My theme"                  # the name in the list of themes
+author = "Your name"
+description = "A short description, shown under the list."
+based_on = "light"                 # "light" or "dark": where missing colours come from
+
+
+# ----------------------------------------------------------------------------
+#  COLOURS      always written as "#rrggbb"
+# ----------------------------------------------------------------------------
+#  These four are enough for a complete theme. All other colours are
+#  worked out from them.
+
+[colours]
+window  = "#eef1f4"     # (1) the background of the main window and all dialogs
+surface = "#ffffff"     # (2) the panel with the fields, menus and pop-up lists
+ink     = "#1b2329"     # (3) all normal text. Must stand out from 1, 2, 4 and 6
+accent  = "#1f6f8b"     # (5) selected photos, switches that are on, main button, links
+
+#  Fine tuning. Remove the # in front of a line to choose the colour yourself.
+
+# side     = "#e2e7eb"  # (4) the list of recent folders and the menu bar
+# well     = "#dde3e8"  # (6) the area behind the photos
+#                             Tip: keep it a neutral grey. A coloured background
+#                             changes how you see the colours in your photos.
+# field    = "#f1f3f5"  # (7) boxes you type in, when they hold a value
+# tint     = "#dcebf0"  # (8) boxes you changed, and the selected line in lists
+# muted    = "#55616b"  # (9) less important text, and icons
+# faint    = "#7d8891"  # hints such as "Not set", and icons that can't be used
+# line     = "#dbe1e6"  # thin dividing lines
+# edge     = "#b9c3cb"  # outlines around buttons
+# hover    = "#e6ebef"  # things under the mouse
+# press    = "#d9e0e5"  # things being pressed, and the current folder
+# accent2  = "#185a71"  # the main button under the mouse
+# onaccent = "#ffffff"  # text and ticks on top of the accent colour
+# danger   = "#b8322a"  # mistakes and "removed"
+# dangerbg = "#fdeeec"  # the box of a field with a mistake
+# star     = "#b57a00"  # favourites
+# track    = "#a9b4be"  # switches that are off (when you use no picture for them)
+# knob     = "#ffffff"  # the round part of a switch
+
+
+# ----------------------------------------------------------------------------
+#  SHAPE        how round the corners are, in pixels. 0 = square, at most 40
+# ----------------------------------------------------------------------------
+
+[shape]
+buttons = 8        # buttons made of pictures keep the corners of the picture
+fields = 6
+panels = 12
+photos = 4
+
+
+# ----------------------------------------------------------------------------
+#  FONT
+# ----------------------------------------------------------------------------
+
+[font]
+# family = "Georgia"                 # a font that is installed on the computer
+# file = "MyFont.ttf"                # or a .ttf / .otf file inside this theme
+# size = 10                          # from 7 to 20. The normal size is 10
+
+
+# ----------------------------------------------------------------------------
+#  BACKGROUND PICTURES      .jpg, .png or .svg
+# ----------------------------------------------------------------------------
+#  There are four places: window, sidebar, photos and panel.
+#
+#  fit       "cover"     fills the whole place, edges may be cut off
+#            "contain"   shows the whole picture, may leave empty space
+#            "stretch"   fills the place and changes the proportions
+#            "tile"      repeats the picture, for patterns
+#            "original"  keeps the picture's own size
+#  anchor    which part stays in view: "center", "top", "bottom", "left",
+#            "right", or two together such as "bottom-right"
+#  strength  0.0 = invisible, 1.0 = full. The colour of the place shows
+#            through. Lower it if the text gets hard to read.
+
+[images.window]
+file = "images/window.jpg"
+fit = "cover"
+anchor = "bottom-right"
+strength = 1.0
+
+# [images.sidebar]
+# file = "images/my_sidebar.png"
+# fit = "original"
+# anchor = "bottom"
+# strength = 0.5
+
+# [images.photos]
+# file = "images/my_pattern.png"
+# fit = "tile"
+# strength = 0.3
+
+# [images.panel]
+# file = "images/my_panel.png"
+# fit = "cover"
+# strength = 0.15
+
+
+# ----------------------------------------------------------------------------
+#  SEE-THROUGH      lets the window picture show through the parts on top
+# ----------------------------------------------------------------------------
+#  0.0 = solid, 1.0 = completely see-through
+
+[see_through]
+sidebar = 0.0
+photos = 0.35
+panel = 0.0
+
+
+# ----------------------------------------------------------------------------
+#  OTHER PICTURES
+# ----------------------------------------------------------------------------
+
+[images]
+empty = "images/empty.svg"           # start screen, shown at most 180 x 90
+
+
+# ----------------------------------------------------------------------------
+#  BUTTONS MADE OF PICTURES
+# ----------------------------------------------------------------------------
+#  One picture is used for buttons of every width. "slice" says how many
+#  pixels along each edge belong to the frame. The corners never change size;
+#  only the middle is stretched:
+#
+#        slice           slice
+#        +---+-----------+---+
+#        | corner  edge corner |      So keep corners and shadows inside the
+#        +---+-----------+---+        slice, and the middle plain.
+#        | edge   middle  edge |
+#        +---+-----------+---+
+#
+#  Good size: about 60 x 36 pixels with slice = 8. PNG with see-through
+#  corners. Delete this whole section to get normal, drawn buttons.
+#  The text is written by FrameNotes: "ink" on normal buttons and "onaccent"
+#  on the main button. Don't put text in the pictures.
+
+[buttons]
+slice = 8
+normal   = "images/button.png"
+hover    = "images/button_hover.png"
+pressed  = "images/button_pressed.png"
+disabled = "images/button_disabled.png"
+main          = "images/button_main.png"           # Apply, Write, Save
+main_hover    = "images/button_main_hover.png"
+main_pressed  = "images/button_main_pressed.png"
+main_disabled = "images/button_main_disabled.png"
+
+
+# ----------------------------------------------------------------------------
+#  SWITCHES      shown 34 x 22, so draw them 68 x 44 or as .svg
+# ----------------------------------------------------------------------------
+#  On and off must look clearly different without relying on colour alone.
+
+[toggles]
+on  = "images/toggle_on.svg"
+off = "images/toggle_off.svg"
+
+
+# ----------------------------------------------------------------------------
+#  ICONS      square, .svg (best) or .png of at least 40 x 40
+# ----------------------------------------------------------------------------
+#  In an .svg, write currentColor as the colour and the icon follows the theme.
+#  Names you can use: folder, down, right, left, minus, plus, search, undo,
+#  pin, calendar, image, check, bookmark, close, info
+
+[icons]
+folder = "icons/folder.svg"
+# undo = "icons/my_undo.svg"

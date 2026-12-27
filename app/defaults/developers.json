@@ -1,0 +1,17 @@
+[
+  {"name": "Kodak D-76", "favorite": false},
+  {"name": "Kodak HC-110", "favorite": false},
+  {"name": "Kodak XTOL", "favorite": false},
+  {"name": "Kodak T-Max", "favorite": false},
+  {"name": "Ilford ID-11", "favorite": false},
+  {"name": "Ilford DD-X", "favorite": false},
+  {"name": "Ilford Ilfosol 3", "favorite": false},
+  {"name": "Ilford Perceptol", "favorite": false},
+  {"name": "Ilford Microphen", "favorite": false},
+  {"name": "Agfa Rodinal", "favorite": false},
+  {"name": "Adox Rodinal", "favorite": false},
+  {"name": "Adox FX-39 II", "favorite": false},
+  {"name": "Fomadon Excel", "favorite": false},
+  {"name": "Cinestill Df96", "favorite": false},
+  {"name": "Caffenol", "favorite": false}
+]
