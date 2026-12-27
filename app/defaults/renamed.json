@@ -1,0 +1,22 @@
+{
+  "cameras": {
+    "Minolta X-370": "Minolta X-300",
+    "Minolta X-570": "Minolta X-500",
+    "Minolta XD": "Minolta XD-7",
+    "Minolta XD-11": "Minolta XD-7",
+    "Minolta Dynax 5D": "Konica Minolta Dynax 5D",
+    "Minolta Dynax 7D": "Konica Minolta Dynax 7D"
+  },
+  "lenses": {
+    "Minolta MC Rokkor-PF 135mm f/2.8": "Minolta MC Tele Rokkor-PF 135mm f/2.8",
+    "Tamron SP XR Di-II LD Aspherical (IF) 17-55mm f/2.8": "Tamron SP AF 17-50mm f/2.8 XR Di II LD Aspherical (IF)",
+    "Cosina MC 19-35mm/3.5-4.5": "Cosina MC 19-35mm f/3.5-4.5"
+  },
+  "films": {
+    "Kodak Pantomatic X": "Kodak Panatomic-X",
+    "Lucky C200": "Lucky 200",
+    "Konica Chrome R-11": "Konica Chrome R-100",
+    "Konica DX Chrome": "Konica Chrome R-100 DX",
+    "Agfa Isopan": "Agfa Isopan F"
+  }
+}

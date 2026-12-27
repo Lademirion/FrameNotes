@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Small previews, made in the background and remembered in data/cache/thumbnails."""
-import hashlib, os
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
-from PySide6.QtGui import QImage
+import ctypes, hashlib, os, sys
+from PySide6.QtCore import QObject, QRunnable, QSize, Qt, QThreadPool, Signal
+from PySide6.QtGui import QImage, QImageReader
 from store import CACHE
 
 DIR = CACHE / "thumbnails"
-SIZE = 520
+SIZE = 520                 # in the cache on disk
+HALF = SIZE // 2           # in memory, as long as the photos are shown small
 _vips = None
 
 
@@ -20,6 +21,14 @@ def vips():
     return _vips
 
 
+def tidy_memory():
+    """Linux keeps large blocks that a program is done with, which adds up after a few big scans. This makes it take them back at once."""
+    if not sys.platform.startswith("linux"): return
+    try: ctypes.CDLL(None).mallopt(-3, 128 * 1024)          # -3: M_MMAP_THRESHOLD
+    except (AttributeError, OSError): pass                  # another kind of Linux, without this
+
+
+tidy_memory()
 raw_reader = None            # fn(path) -> (jpeg data, orientation), set by the main window
 
 
@@ -39,7 +48,7 @@ def picture(path, SIZE=SIZE):
     v = vips(); SIZE = SIZE or 10 ** 7
     if is_raw(path): im = raw_picture(path).thumbnail_image(SIZE, height=SIZE, size="down")
     elif path.lower().endswith((".tif", ".tiff")):
-        im = v.Image.new_from_file(path, access="sequential")
+        im = v.Image.new_from_file(path, access="sequential", unlimited=True)      # scans can be one huge block
         if im.interpretation in ("rgb", "rgb16", "srgb") and im.bands > 3:
             im = im.extract_band(0, n=3)          # the 4th channel is infrared dust data
         elif im.interpretation in ("b-w", "grey16") and im.bands > 1:
@@ -62,7 +71,7 @@ def make(path, size=SIZE): return picture(path, size).jpegsave_buffer(Q=85, keep
 def to_qimage(im):
     if im.bands == 1: im = im.bandjoin([im, im])
     elif im.bands > 3: im = im.extract_band(0, n=3)
-    b = im.write_to_memory(); return QImage(b, im.width, im.height, im.width * 3, QImage.Format_RGB888).copy()
+    b = im.write_to_memory(); q = QImage(b, im.width, im.height, im.width * 3, QImage.Format_RGB888); q.data_ = b; return q      # the picture uses b itself: a copy would double the memory
 
 
 LIMIT = 120e6
@@ -70,9 +79,9 @@ LIMIT = 120e6
 
 def levels(path):
     """The full picture plus smaller copies for fast zooming: ([images], scale of the first one)."""
-    v = vips(); w, h = (lambda i: (i.width, i.height))(raw_picture(path) if is_raw(path) else v.Image.new_from_file(path)); k = min(1.0, (LIMIT / (w * h)) ** .5)
-    im = picture(path, int(max(w, h) * k) if k < 1 else 0).copy_memory(); out = [to_qimage(im)]
-    while max(im.width, im.height) > 1400: im = im.resize(.5).copy_memory(); out.append(to_qimage(im))
+    v = vips(); w, h = (lambda i: (i.width, i.height))(raw_picture(path) if is_raw(path) else v.Image.new_from_file(path, **({"unlimited": True} if path.lower().endswith((".tif", ".tiff")) else {}))); k = min(1.0, (LIMIT / (w * h)) ** .5)
+    out = [to_qimage(picture(path, int(max(w, h) * k) if k < 1 else 0))]
+    while max(out[-1].width(), out[-1].height()) > 1400: q = out[-1]; out.append(to_qimage(v.Image.new_from_memory(q.data_, q.width(), q.height(), 3, "uchar").copy(interpretation="srgb").resize(.5)))
     return out, k
 
 
@@ -98,18 +107,26 @@ class Big(QRunnable):
 
 
 class Job(QRunnable):
-    def __init__(self, path, sig): super().__init__(); self.path, self.sig = path, sig
+    def __init__(self, path, th, half): super().__init__(); self.path, self.th, self.half, self.sig, self.n = path, th, half, th.sig, th.n
+
+    def load(self, k):
+        r = QImageReader(str(k)); s = r.size()
+        if self.half and s.isValid() and max(s.width(), s.height()) > HALF: r.setScaledSize(s.scaled(QSize(HALF, HALF), Qt.KeepAspectRatio))
+        return r.read()
 
     def run(self):
+        if self.th.n - self.n > self.th.keep: self.th.asked.discard(self.path); return      # scrolled past long ago
         img = QImage()
         try:
             k = key(self.path)
-            if not (k.exists() and img.load(str(k))):
-                data = make(self.path)
-                img.loadFromData(data)
+            if k.exists(): img = self.load(k)
+            if img.isNull():
+                data = make(self.path); img.loadFromData(data)
+                if self.half: img = img.scaled(HALF, HALF, Qt.KeepAspectRatio, Qt.SmoothTransformation)
                 DIR.mkdir(parents=True, exist_ok=True); k.write_bytes(data)
         except Exception:
             pass
+        if self.half and not img.isNull(): img.setText("half", "1")
         try: self.sig.done.emit(self.path, img)
         except RuntimeError: pass
 
@@ -117,18 +134,18 @@ class Job(QRunnable):
 class Thumbs:
     def __init__(self):
         self.sig = Signals(); self.pool = QThreadPool(); self.pool.setMaxThreadCount(2)
-        self.asked = set(); self.n = 0; self.paused = False
+        self.asked = set(); self.n = 0; self.keep = 100; self.paused = False      # keep: how many requests back still matter
 
-    def ask(self, path):
+    def ask(self, path, half=False):
         if path not in self.asked and not self.paused:
             self.asked.add(path); self.n += 1
-            self.pool.start(Job(path, self.sig), self.n)     # newest request first: that's what's on screen
+            self.pool.start(Job(path, self, half), self.n)     # newest request first: that's what's on screen
 
     def pause(self):
         """Lets go of all photos, so they can be replaced safely (needed on Windows)."""
         self.paused = True; self.pool.clear(); self.pool.waitForDone()
 
-    def resume(self, have): self.paused = False; self.asked = set(have)
+    def resume(self): self.paused = False; self.asked = set()
 
     def forget(self): self.pool.clear(); self.asked.clear()
 

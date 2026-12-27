@@ -24,6 +24,6 @@ sel(0); R_["film"].put("Kodak Gold 200"); ok(t("iso")==["200"],"same speed"); R_
 sel(2); R_["camera"].put("Minolta XD-5"); R_["scanner"].put("Sony DSLR-A500"); ok(t(*X)==["","",""] and t("scan_lens")==["DT 30mm F2.8 SAM"],"scanner chosen by hand works the same"); w.revert(); R_["camera"].put("Sony ILCE-7M4"); ok(t(*X)==["100","f/8","1/60"],"digital to digital: kept"); w.revert()
 S["iso_from_film"]=False; R_["film"].put("Lucky C200"); ok(t("iso")==[""],"can be turned off"); w.revert(); S["iso_from_film"]=True
 # written by 1.6
-w.et.run(["-overwrite_original","-XMP-AnalogExif:Film=Lucky C200","-Subject=sea","-Subject=Lucky C200",P[5]]); w.open_folder(W); spin(1.5); sel(5); w.update_old(); ok(g(5,"keywords")==["sea, Film, Lucky, Lucky 200"],"tags from 1.6 are updated "+str(g(5,"keywords")))
+w.et.run(["-overwrite_original","-XMP-AnalogExif:Film=Lucky C200","-Subject=sea","-Subject=Lucky C200",P[5]]); w.open_folder(W); spin(1.5); sel(5); w.update_old(); ok(g(5,"keywords")==["Sea, Film, Lucky, Lucky 200"],"tags from 1.6 are updated "+str(g(5,"keywords")))
 for a,b in (("CineStill 400D",["Film","CineStill","CineStill 400D"]),("Ilford HP5 Plus",["Film","Ilford","HP5"]),("Mystery",["Film","Mystery"])): ok(en.film_tags(a,w.store)==b,str(en.film_tags(a,w.store)))
 print("V17 FAILURES:",bad); w.leaving=True; w.close()

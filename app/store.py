@@ -11,7 +11,7 @@ CACHE = DATA / "cache"
 PRESETS = DATA / "presets"
 DEFAULTS = HERE / "defaults"
 
-APP, VERSION = "FrameNotes", "2.0.1"
+APP, VERSION = "FrameNotes", "2.0.2"
 OWNER, TAGLINE = "Lademirion's", "The easy EXIF editor"
 CREDITS = (("Gustav Perslid (Lademirion)", "Concept and project management"), ("Claude Opus 5.6 by Anthropic", "Programming and visual design"))
 SOURCE = ""          # address of the source code, shown in the About window when filled in
@@ -23,6 +23,7 @@ DEFAULT_SETTINGS = {
     "info_on_hover": True,
     "info_in_viewer": True,
     "info_fields": ["camera", "lens", "film", "focal", "aperture", "shutter", "iso", "date"],
+    "list_order": {},          # {list: "own", "name" or "series"}
     "make_backups": True,
     "backup_folder_name": "_originals",
     "preview_before_writing": True,
@@ -58,6 +59,8 @@ DEFAULT_SETTINGS = {
 LISTS = ("cameras", "lenses", "films", "scanners")
 FILES = LISTS + ("definitions", "values", "fields")
 SPLIT = {"photographer": "photographers", "developer": "developers", "lab": "labs"}       # short lists with a file of their own
+SHARED = {"film_format": "film_formats", "process": "film_processes"}                       # these drop-downs use the lists in definitions.json
+RENAMED = json.loads((DEFAULTS / "renamed.json").read_text(encoding="utf-8"))            # {list: {name in an older version: name now}}
 STARTERS = {"presets": {}, "descriptions": tp.DESCRIPTIONS, "filenames": tp.FILENAMES}
 
 
@@ -148,6 +151,7 @@ class Store:
         if n == "values":
             got = {k: {**v, "options": lists.as_list(v.get("options")), "favorites": lists.as_list(v.get("favorites"))} for k, v in got.items() if isinstance(v, dict)}
             for k in SPLIT: self.old_values[k] = got.pop(k, None)
+        if n == "values": self.old_choices = {k: got[k].pop("options", []) for k in SHARED if k in got}
         self.base[n] = copy.deepcopy(got); setattr(self, n if n not in SPLIT.values() else f"_{n}", got)
 
     def load_values(self):
@@ -157,6 +161,12 @@ class Store:
             self.values[k] = {"options": [e["name"] for e in es], "favorites": [e["name"] for e in es if e.get("favorite")]}
             for part in ("options", "favorites") if isinstance(old, dict) else ():       # from version 1.x, where they were in values.json
                 self.values[k][part] += [x for x in lists.as_list(old.get(part)) if x not in self.values[k][part]]
+        for k, d in SHARED.items():
+            have = self.definitions[d]; have += [x for x in map(self.format_name, self.old_choices.pop(k, [])) if x.lower() not in map(str.lower, have)]
+            self.values[k] = {"options": list(have), "favorites": list(dict.fromkeys(map(self.format_name, self.values.get(k, {}).get("favorites", []))))}
+
+    @staticmethod
+    def format_name(x): return {"135": "35mm", "type 600": "Instant"}.get(str(x).lower(), str(x))       # what version 2.0.1 and older called them in one of the two lists
 
     def load(self):
         self.broken = {}; self.file_stamps, self.base, self.nameless, self.old_values = {}, {}, {}, {}
@@ -270,11 +280,13 @@ class Store:
         self.index.pop(name, None)
         if name == "values":
             for n in SPLIT.values(): self.save(n)
+            for k, d in SHARED.items(): self.definitions[d] = list(self.values.get(k, {}).get("options", self.definitions[d]))
+            if self.definitions != self.base["definitions"]: self.save("definitions")
         if name in SPLIT.values():
             k = next(k for k, n in SPLIT.items() if n == name); v = self.values.get(k, {"options": [], "favorites": []}); had = {e["name"]: e for e in getattr(self, f"_{name}")}
             obj = [{**had.get(x, {"name": x}), "favorite": x in v["favorites"]} for x in dict.fromkeys(map(str, v["options"] + v["favorites"]))]
             if obj == self.base.get(name) and self.file_stamp(name) and name not in self.broken: return
-        elif name == "values": obj = {k: v for k, v in self.values.items() if k not in SPLIT}
+        elif name == "values": obj = {k: {"favorites": v["favorites"]} if k in SHARED else v for k, v in self.values.items() if k not in SPLIT}
         else: obj = getattr(self, name)
         if name in self.base and name not in self.broken and (now := self.file_stamp(name)) and now != self.file_stamps.get(name):      # edited elsewhere in the meantime: keep both changes
             self.load_and_merge(name, obj); return
@@ -286,7 +298,7 @@ class Store:
         if name not in self.broken:
             key = (lambda e: str(e.get("id") or e.get("tag"))) if name == "fields" else lambda e: self.label(e).lower()
             obj = lists.merge(base, obj, self.base[name], key)
-        if name == "values": self.values = {**obj, **{k: values.get(k, {"options": [], "favorites": []}) for k in SPLIT}}
+        if name == "values": self.values = {**obj, **{k: values.get(k, {"options": [], "favorites": []}) for k in (*SPLIT, *SHARED)}}
         elif name in SPLIT.values(): k = next(k for k, n in SPLIT.items() if n == name); self.values[k] = {"options": [e["name"] for e in obj], "favorites": [e["name"] for e in obj if e.get("favorite")]}
         else: setattr(self, name, obj)
         self._write(name, obj)
@@ -313,14 +325,56 @@ class Store:
 
     def add_new_items(self):
         """Adds what is new in the starter lists to lists from an older version, once."""
+        if self.settings["lists_version"] < 4: self.one_mount()
         if self.settings["lists_version"] < 3: self.to_version_2()
         news = json.loads((DEFAULTS / "news.json").read_text(encoding="utf-8")); last = max(map(int, news))
         if self.settings["lists_version"] >= last: return
         for k in sorted(news, key=int):
             for n, items in news[k].items() if int(k) > self.settings["lists_version"] else ():
-                new = [e for e in items if not self.find(n, self.label(e))]
+                if n == "definitions": self.more_choices(items); continue
+                new = [e for e in items if not self.known_as(n, e)]
                 if new and n not in self.broken: getattr(self, n).extend(new); self.save(n)
+        if self.settings["lists_version"] < 4 and "values" not in self.broken: self.save("values")          # without the choices that are in definitions.json now
         self.settings["lists_version"] = last; self.save("settings")
+
+    def known_as(self, listname, e):
+        """The item in your list that is the same as e, also if it has its older name or one of its other names there."""
+        was = [o for o, now in RENAMED.get(listname, {}).items() if now == self.label(e)]
+        return next((x for t in [self.label(e), *was, *(join(e.get("make"), a) for a in lists.words(e.get("nickname")))] if (x := self.find(listname, t))), None)
+
+    def more_choices(self, new):
+        """Adds what is missing to the definitions. new has the same shape as definitions.json."""
+        was = copy.deepcopy(self.definitions)
+        for k, v in new.items():
+            have = self.definitions[k]
+            for x in v:
+                if isinstance(x, str): x.lower() in map(str.lower, have) or have.append(x); continue
+                e = next((e for e in have if e["name"].lower() == x["name"].lower()), None)
+                if not e: have.append(copy.deepcopy(x))
+                elif x.get("mounts"): e["mounts"] = list(dict.fromkeys(as_list(e.get("mounts")) + x["mounts"]))
+        if self.definitions != was and "definitions" not in self.broken: self.save("definitions")
+        self.load_values()
+
+    def one_mount(self):
+        """Minolta A and Sony A are the same mount. Since version 2.0.2 it has one name."""
+        new = "Minolta/Sony A"; d = self.definitions; had = {n: copy.deepcopy(getattr(self, n)) for n in ("definitions", "cameras", "lenses")}
+        def one(e, k):
+            v = as_list(e.get(k))
+            if {"minolta a", "sony a"} & {x.lower() for x in v}: v = list(dict.fromkeys(new if x.lower() in ("minolta a", "sony a") else x for x in v)); e[k] = v if isinstance(e[k], list) and (len(v) > 1 or k != "mount") else v[0]
+        old = [m for m in d["mounts"] if str(m["name"]).lower() in ("minolta a", "sony a")]
+        if old:
+            m = next((m for m in d["mounts"] if m["name"] == new), None)
+            if not m: m = old[0]; m["name"] = new
+            m["also_takes"] = as_list(m.get("also_takes")) + [x for o in old if o is not m for x in as_list(o.get("also_takes"))]; d["mounts"] = [x for x in d["mounts"] if x is m or not any(x is o for o in old)]
+        for m in d["mounts"]:
+            one(m, "also_takes")
+            if m["name"] == new: m["also_takes"] = [x for x in as_list(m.get("also_takes")) if x != new]
+        for e in d["camera_brands"] + d["lens_brands"]: one(e, "mounts")
+        for e in self.cameras + self.lenses: one(e, "mount"); one(e, "adapts")
+        for e in self.cameras:
+            if new in as_list(e.get("mount")) and new in as_list(e.get("adapts")): e["adapts"] = [x for x in as_list(e["adapts"]) if x != new]
+        for n, was in had.items():
+            if getattr(self, n) != was and n not in self.broken: self.save(n)
 
     def to_version_2(self):
         """Lists from version 1.x: film tags, and what the definitions now say instead of every single camera."""
@@ -346,24 +400,30 @@ class Store:
     def label(e):
         return join(e.get("make", ""), e.get("name", ""))
 
-    def find(self, listname, text):
-        """The entry with this name. Uses an index, so long lists stay quick."""
+    def find(self, listname, text, exact=False):
+        """The entry with this name, or else the one that is also known as this. Uses an index, so long lists stay quick."""
         es = getattr(self, listname); key = " ".join((text or "").split()).lower(); have = self.index.get(listname)
         if not key: return None
         for again in (0, 1):
             if again or not have or have[0] is not es or have[1] != len(es):
-                names = {}
+                names, other = {}, {}
                 for e in es: names.setdefault(self.label(e).lower(), e)
-                have = self.index[listname] = (es, len(es), names)
+                for e in es:
+                    for a in lists.words(e.get("nickname")): a = loose(join(e.get("make"), a)); other[a] = e if other.get(a, e) is e else None      # None: two items share this other name
+                for was, now in RENAMED.get(listname, {}).items():
+                    if now.lower() in names: other.setdefault(loose(was), names[now.lower()])
+                have = self.index[listname] = (es, len(es), names, other)
             e = have[2].get(key)
-            if not e or self.label(e).lower() == key: return e      # otherwise it was renamed: make the index again
+            if not e: return None if exact else have[3].get(loose(key))
+            if self.label(e).lower() == key: return e      # otherwise it was renamed: make the index again
 
     def split(self, listname, text):
         """'Nikon F3' -> ('Nikon', 'F3')"""
         text = " ".join(text.split())
         e = self.find(listname, text) or (self.find("cameras", text) if listname == "scanners" else None)
-        if e:
+        if e and self.label(e).lower() == text.lower():
             return str(e.get("make", "")), str(e["name"])
+        if e and text.lower().startswith(str(e.get("make", "")).lower() + " "): return str(e["make"]), text[len(e["make"]) + 1:]      # one of its other names: that is what was typed, so it stays
         makes = sorted({str(e.get("make", "")) for l in LISTS for e in getattr(self, l)} - {""},
                        key=len, reverse=True)
         for m in makes:
@@ -391,6 +451,7 @@ class Store:
 
 
 as_list = lists.as_list
+loose = lambda t: " ".join(str(t).replace("-", " ").split()).lower()
 
 
 def join(make, name):

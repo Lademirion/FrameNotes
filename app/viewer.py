@@ -51,11 +51,11 @@ class Hover(QWidget):
         W, H = self.parent().width() - 16, self.parent().height() - 16; m = self.SIZES.get(size, 620); s = self.pix.size().scaled(QSize(min(m, W), min(m, H)), Qt.KeepAspectRatio); s = s.expandedTo(QSize(min(260, W), 1))
         x = tile.right() + 10 if tile.right() + 10 + s.width() <= W else tile.left() - 10 - s.width() if tile.left() - 10 - s.width() >= 8 else W + 8 - s.width()
         y = max(8, min(tile.center().y() - s.height() // 2, H + 8 - s.height())); self.setGeometry(x, y, s.width(), s.height()); self.raise_(); self.show(); self.update()
-        if k not in self.kept: self.pool.clear(); self.pool.start(thumbs.Big(path, lambda p: thumbs.to_qimage(thumbs.picture(p, 1100).copy_memory()), self.sig))
+        if k not in self.kept: self.pool.clear(); self.pool.start(thumbs.Big(path, lambda p: thumbs.to_qimage(thumbs.picture(p, 1100)), self.sig))
 
     def arrived(self, path, r):
         if isinstance(r, QImage) and path == self.path:
-            if len(self.kept) > 24: self.kept.pop(next(iter(self.kept)))
+            if len(self.kept) >= 6: self.kept.pop(next(iter(self.kept)))
             self.pix = self.kept[self.k] = QPixmap.fromImage(r); self.update()
 
     def paintEvent(self, _):
@@ -152,7 +152,7 @@ class Viewer(QDialog):
 
     def load(self):
         self.path = f = self.model.files[self.row]; n = len(self.model.files); self.ready = False; self.scale = 1.0; self.setWindowTitle(os.path.basename(f)); self.name.setText(f"{os.path.basename(f)}   ({self.row + 1} of {n})"); self.prev.setEnabled(self.row > 0); self.next.setEnabled(self.row < n - 1)
-        small = self.model.pix.get(f); self.cv.real = False; self.cv.note = "" if small else "Opening…"; self.cv.show_images([small.toImage()] if small else []); self.write_info(); self.pool.clear(); self.pool.start(thumbs.Big(f, thumbs.levels, self.sig))
+        small = self.model.pix.get(f); self.cv.real = False; self.cv.note = "" if small else "Opening…"; self.cv.show_images([small.toImage()] if small else []); self.write_info(); small = None; self.pool.clear(); self.pool.start(thumbs.Big(f, thumbs.levels, self.sig))
 
     def arrived(self, path, r):
         if path != self.path: return
@@ -160,4 +160,4 @@ class Viewer(QDialog):
         if isinstance(r, Exception): self.cv.note = "This photo can't be shown."; self.cv.imgs = []; self.cv.update(); return
         imgs, self.scale = r; self.ready = True; self.cv.note = f"Very large photo, shown at {self.scale * 100:.0f}% of its size" if self.scale < 1 else ""; self.cv.show_images(imgs, True)
 
-    def done(self, r): self.path = ""; self.pool.clear(); self.pool.waitForDone(); super().done(r)
+    def done(self, r): self.path = ""; self.pool.clear(); self.pool.waitForDone(); self.cv.imgs = []; super().done(r)      # lets go of the photo right away

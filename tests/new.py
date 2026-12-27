@@ -2,7 +2,7 @@
 """Real mouse: double-click, hover, viewer. Plus themes, system colours and existing camera data."""
 import sys, os, shutil, time, subprocess, zipfile
 from pathlib import Path
-R=os.environ["FRAMENOTES_ROOT"]; sys.path.insert(0,R+"/program/app"); shutil.rmtree(R+"/data",True); shutil.copytree(R+"/program/app/defaults",R+"/data")
+R=os.environ["FRAMENOTES_ROOT"]; sys.path.insert(0,R+"/program/app"); shutil.rmtree(R+"/data",True); shutil.copytree(R+"/program/app/defaults",R+"/data"); import json as js; os.makedirs(R+"/data",exist_ok=True); open(R+"/data/fields.json","w").write(js.dumps([{**e,"show":True} for e in js.load(open(R+"/program/app/defaults/fields.json"))]))      # every field, also the ones that start out hidden
 import main as M, theme, viewer, dialogs as D, engine as en, fields as fl, store as st
 from PySide6.QtCore import QPoint, QTimer, Qt
 W="/tmp/work3"; shutil.rmtree(W,True); shutil.copytree("/tmp/samples",W); os.remove(W+"/broken.jpg")

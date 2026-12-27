@@ -14,6 +14,21 @@
 
 The full manual is in [packaging/README.txt](packaging/README.txt). It comes with every download.
 
+## Why this exists
+
+I'm Gustav, and I made FrameNotes because I couldn't find a program that solved my problem: cataloguing, tagging and changing the EXIF data of my photos, especially film negatives that I've scanned myself.
+
+So I used Claude to build one, on top of [ExifTool](https://exiftool.org), the most capable tool I know of for this. It started out covering just what I needed, and it has grown as I've come across other uses and features that make a program like this useful. The idea and the direction are mine. Claude wrote the code, and came up with some of the features along the way.
+
+If you've found your way here, I hope it's useful to you too, and that you enjoy using it.
+
+You're welcome to improve it, fork it or build something new from it. If FrameNotes inspired your own project, I'd appreciate a mention and a link back here.
+
+### If FrameNotes doesn't suit you
+
+- **[AnalogExif](https://analogexif.sourceforge.net)** is another free, open-source metadata editor for scanned film. I hadn't heard of it when I came up with FrameNotes, but Claude chose to save the film stock and scanner in the fields that AnalogExif had already defined, rather than inventing new ones. Thanks to its author for those.
+- **[ExifTool](https://exiftool.org)** can do all of this and much more on its own, if you're comfortable with the command line.
+
 ## Run it from the source code
 
 You need Python 3.12 or newer and [ExifTool](https://exiftool.org) (`exiftool` has to work in a terminal).
@@ -50,7 +65,7 @@ The tests also need `xvfb`, `openbox` and `xdotool`, and `pip install numpy pill
 
 ## Missing a camera, lens or film?
 
-Add it to the right file in `app/defaults`. Mounts and brands are in `definitions.json`. Entries that don't fit together are marked in the program under **Settings > Lists**.
+Add it to the right file in `app/defaults`. Mounts and brands are in `definitions.json`. Cameras go under their European name, with the American and Japanese ones in `nickname`. If you rename something, add the old name to `renamed.json`, and put new items in `news.json` too, so that people who already have FrameNotes get them. Entries that don't fit together are marked in the program under **Settings > Lists**.
 
 ## Made by
 

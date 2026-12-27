@@ -262,7 +262,9 @@ def iso_from_film(meta, draft, store):
     """The box speed of a film stock that was just chosen, or that the photo already has when the scan's ISO is cleared."""
     B = fl.BY_ID; old = fl.read(B["film"], meta); film = draft.get("film", old)
     if not film or film == old and draft.get("iso", "") is not None: return {}
-    e = store.find("films", film); iso = str((e or {}).get("iso") or "")
+    e = store.find("films", film)
+    if e and old and film != old and draft.get("iso", "") is not None and store.find("films", old) is e: return {}        # the same film under another name
+    iso = str((e or {}).get("iso") or "")
     return {"iso": fl.normalise(B["iso"], iso)} if iso.isdigit() and (iso != fl.read(B["iso"], meta) or draft.get("iso", "") is None) else {}
 
 
@@ -315,7 +317,7 @@ def other_film_tags(words, film, makers, store):
     if not words: return set()
     mine = {plain(t) for t in film_tags(film, store)}; names, brands = set(), set()
     for e in store.films:
-        make, name = str(e.get("make", "")), str(e.get("name", "")); names.add(plain(make + name)); brands.add(plain(make)); names |= {t for t in map(plain, lists.tags_of(e)) if len(t) > 2}
+        make, name = str(e.get("make", "")), str(e.get("name", "")); names.add(plain(make + name)); brands.add(plain(make)); names |= {t for t in map(plain, lists.tags_of(e)) if len(t) > 2} | {plain(make + a) for a in lists.words(e.get("nickname"))}
         if len(plain(name)) > 4 and re.search(r"\d", name): names.add(plain(name))
     keep = {plain(m) for m in makers} | mine; return {w.lower() for w in words if (p := plain(w)) and p in names | brands and p not in keep}
 
@@ -331,7 +333,8 @@ def with_tags(meta, todo, get, store, everything=False, before=None, changed=Non
         if part.upper() == "#FILM#":
             makers = [store.split(l, g(k))[0] for l, k in (("cameras", "camera"), ("lenses", "lens")) for g in (get, before) if g(k)]
             gone |= {(g("film") or "").replace(",", " ").lower() for g in (before, get)} | other_film_tags(have, get("film"), makers, store)
-    keep = {t.lower() for t in new}; words = [w for w in have if w.lower() not in gone - keep]
+    keep = {t.lower() for t in new}; right = {t.lower(): t for t in (store.values.get("keywords", {}).get("options", []) if everything else [])} | {t.lower(): t for t in new}
+    words = list(dict.fromkeys(right.get(w.lower(), w) for w in have if w.lower() not in gone - keep))       # "film" becomes "Film", so one tag is never written in two ways
     for t in new:
         if t.lower() not in map(str.lower, words): words.append(t)
     return words, have

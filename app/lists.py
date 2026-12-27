@@ -13,10 +13,10 @@ class Col:
 
 COLS = {
     "cameras": [Col("make", "Brand", "brand", "camera_brands"), Col("name", "Model"), Col("type", "Film or digital", "choice", "camera_types"), Col("film_format", "Film format", "choice", "film_formats"), Col("mount", "Lens mount", "mount", "camera_brands"),
-                Col("adapts", "Also takes", "mounts", hint="Only what this camera takes besides the usual for its mount", table=False), Col("nickname", "Also known as", hint="Another name to search for, such as A7 IV", table=False)],
-    "lenses": [Col("make", "Brand", "brand", "lens_brands"), Col("name", "Lens"), Col("mount", "Lens mount", "mounts", "lens_brands"), Col("fits_cameras", "Built into", "cameras", table=False)],
-    "films": [Col("make", "Brand", "brand"), Col("name", "Film"), Col("iso", "ISO", "number"), Col("process", "Process", "choice", "film_processes"), Col("tags", "Tags", "words", hint="Separate several with commas")],
-    "scanners": [Col("make", "Brand", "brand"), Col("name", "Model"), Col("type", "Type", "choice", "scanner_types")],
+                Col("adapts", "Also takes", "mounts", hint="Only what this camera takes besides the usual for its mount", table=False), Col("nickname", "Also known as", hint="For searching. Separate several with commas", table=False), Col("series", "Series", hint="Empty: made from the name", table=False)],
+    "lenses": [Col("make", "Brand", "brand", "lens_brands"), Col("name", "Lens"), Col("mount", "Lens mount", "mounts", "lens_brands"), Col("fits_cameras", "Built into", "cameras", table=False), Col("series", "Series", hint="Empty: made from the name", table=False)],
+    "films": [Col("make", "Brand", "brand"), Col("name", "Film"), Col("iso", "ISO", "number"), Col("process", "Process", "choice", "film_processes"), Col("tags", "Tags", "words", hint="Separate several with commas"), Col("nickname", "Also known as", hint="Other names in your photos. Separate several with commas", table=False), Col("series", "Series", hint="Empty: made from the name", table=False)],
+    "scanners": [Col("make", "Brand", "brand"), Col("name", "Model"), Col("type", "Type", "choice", "scanner_types"), Col("series", "Series", hint="Empty: made from the name", table=False)],
     "mounts": [Col("name", "Mount"), Col("also_takes", "Cameras with it also take", "mounts")],
     "camera_brands": [Col("name", "Brand"), Col("mounts", "Mounts on its cameras", "mounts")],
     "lens_brands": [Col("name", "Brand"), Col("mounts", "Mounts it makes lenses for", "mounts")],
@@ -74,7 +74,37 @@ def merge(base, mine, theirs, name):
         for e in es: k = name(e); n[k] = n.get(k, 0) + 1; out[k, n[k]] = e
         return out
     b, m, t = keyed(base), keyed(mine), keyed(theirs)
+    if [k for k in m if k in b] != [k for k in b if k in m]: t = {**{k: t[k] for k in m if k in t}, **t}      # mine was rearranged: keep that order
     return [m[k] if k in m and m[k] != b.get(k) else e for k, e in t.items() if k in m or k not in b] + [e for k, e in m.items() if k not in t and (k not in b or e != b[k])]
+
+
+# ---- the order of a list ------------------------------------------------------
+ORDERS = {"own": "My order", "name": "Alphabetical", "series": "By series"}
+
+
+def natural(t):
+    """For sorting: X-300 before X-1000, and XD 5 next to XD-5."""
+    return [(0, int(x), "") if x.isdecimal() else (1, 0, x) for x in re.split(r"(\d+)", re.sub(r"[-_\s]+", " ", str(t)).strip().lower()) if x.strip()]
+
+
+def all_series(es):
+    """{id of the item: series}. Its own "series", or else what stands before the first number: SR-T 101 -> SR-T, XD-5 -> XD, MD 50mm -> MD.
+    A name without a number joins a series of its brand that it starts with (XG-M -> XG), or else goes by its first word."""
+    out, known, rest = {}, {}, []
+    for e in es:
+        own = str(e.get("series") or "").strip(); name = re.sub(r"^new\s+", "", str(e.get("name") or "").strip(), flags=re.I); m = re.search(r"\d", name)
+        if own or m: out[id(e)] = s = own or name[:m.start()].strip(" -_/("); s and known.setdefault(low(e.get("make")), {}).setdefault(low(s), s)
+        else: rest.append((e, name))
+    for e, name in rest:
+        n = low(name); fits = [s for k, s in known.get(low(e.get("make")), {}).items() if n == k or n.startswith(k) and not n[len(k)].isalnum()]; out[id(e)] = max(fits, key=len, default=name.split(" ")[0])
+    return out
+
+
+def ordered(es, how):
+    """The items in the order someone chose. Items without a series come last."""
+    if how == "name": return sorted(es, key=lambda e: natural(e.get("name")))
+    if how == "series": s = all_series(es); return sorted(es, key=lambda e: (not s[id(e)], natural(s[id(e)]), natural(e.get("name"))))
+    return list(es)
 
 
 # ---- film names as tags ------------------------------------------------------
@@ -140,4 +170,69 @@ def doubles(es):
     """Names that occur more than once."""
     seen, out = set(), set()
     for e in es: k = low(f"{e.get('make') or ''} {e.get('name') or ''}"); (out if k in seen else seen).add(k)
+    return out
+
+
+# ---- comparing with the lists that come with the program ----------------------
+class Tip:
+    """One thing that is different in the included lists. kind: add, rename, fill or differ. do(data) makes the change."""
+    def __init__(self, kind, where, item, mine, theirs, do): self.kind, self.where, self.item, self.mine, self.theirs, self.do, self.on = kind, where, item, mine, theirs, do, kind != "differ"
+
+
+def compare(mine, theirs, renamed, label, rename):
+    """What the included lists (theirs) have that yours don't. Both: {list: [items]}. rename(list, old, new) makes other lists follow."""
+    out = []; show = lambda v: ", ".join(as_list(v)); same = lambda a, b: sorted(map(low, as_list(a))) == sorted(map(low, as_list(b))); loose = lambda t: low(str(t).replace("-", " "))
+    summary = lambda n, e: "; ".join(show(e.get(c.key)) for c in COLS[n] if c.key not in ("make", "name", "series", "adapts", "nickname") and as_list(e.get(c.key)))
+    def add(n, e, at_brand):
+        def do():
+            es = mine[n]; at = [i for i, x in enumerate(es) if low(x.get("make")) == low(e.get("make"))] if at_brand else []; es.insert(at[-1] + 1 if at else len(es), json.loads(json.dumps(e)))
+        return do
+    def put(e, k, v): return lambda: e.__setitem__(k, json.loads(json.dumps(v)))
+    def become(n, olds, e, new):
+        def do():
+            es = mine[n]; have = next((x for x in es if low(label(x)) == low(label(new)) and x not in olds), None); fav = any(x.get("favorite") for x in olds + ([have] if have else [])); names = [label(x) for x in olds]
+            if have: have["favorite"] = fav; gone = olds
+            else: first, gone = olds[0], olds[1:]; own = {k: v for k, v in first.items() if k not in new}; first.clear(); first.update({**json.loads(json.dumps(new)), **own, "favorite": fav})
+            es[:] = [x for x in es if not any(x is g for g in gone)]
+            for o in names: rename(n, o, label(new))
+        return do
+    for n in ("cameras", "lenses", "films", "scanners"):
+        if n not in theirs: continue
+        by = {}; [by.setdefault(low(label(e)), e) for e in mine[n]]; inc = {low(label(e)) for e in theirs[n]}; alias = {}; every = {}
+        for e in theirs[n]:
+            for a in words(e.get("nickname")): every.setdefault(loose(f"{e.get('make')} {a}"), []).append(e)
+        for e in mine[n]:
+            if low(label(e)) in inc: continue
+            for a in [label(e)] + [f"{e.get('make')} {a}" for a in words(e.get("nickname"))]: alias.setdefault(loose(a), e)
+        for e in theirs[n]:
+            lab = label(e); have = by.get(low(lab)); olds = [by[low(o)] for o, now in renamed.get(n, {}).items() if now == lab and low(o) in by]
+            for a in [lab] + [f"{e.get('make')} {a}" for a in words(e.get("nickname"))]:
+                x = alias.get(loose(a))
+                if x and not any(x is o for o in olds) and len(every.get(loose(a), [e])) == 1: olds.append(x)
+            if olds:
+                joined = have is not None or len(olds) > 1; out.append(Tip("rename", n, lab, " and ".join(map(label, olds)), (f"joined into {lab}" if joined else lab) + f"  ({summary(n, e)})", become(n, olds, e, e)))
+            if have is None:
+                if not olds: out.append(Tip("add", n, lab, "", summary(n, e), add(n, e, True)))
+                continue
+            for c in COLS[n]:
+                a, b = have.get(c.key), e.get(c.key)
+                if c.key in ("make", "name", "series") or not as_list(b): continue
+                if c.key == "nickname":
+                    extra = [w for w in words(b) if low(w) not in map(low, words(a))]
+                    if extra: v = ", ".join(words(a) + extra); out.append(Tip("fill", n, f"{lab}, {c.label.lower()}", show(a), v, put(have, "nickname", v)))
+                elif c.key == "tags" and same(tags_of(have), b): continue           # it already gets these
+                elif not as_list(a): out.append(Tip("fill", n, f"{lab}, {c.label.lower()}", "", show(b), put(have, c.key, b)))
+                elif not same(a, b): out.append(Tip("differ", n, f"{lab}, {c.label.lower()}", show(a), show(b), put(have, c.key, b)))
+    for n in TABLES:
+        for e in theirs.get(n, ()):
+            have = next((x for x in mine[n] if low(x["name"]) == low(e["name"])), None); k = "also_takes" if n == "mounts" else "mounts"
+            if not have: out.append(Tip("add", n, e["name"], "", show(e.get(k)), add(n, e, False))); continue
+            extra = [m for m in as_list(e.get(k)) if low(m) not in map(low, as_list(have.get(k)))]
+            if extra: v = as_list(have.get(k)) + extra; out.append(Tip("fill", n, e["name"], show(have.get(k)), show(v), put(have, k, v)))
+    for n in [k for k in theirs if k in CHOICES or k.startswith("v:")]:
+        by = {low(x["name"]): x for x in mine.get(n, ())}
+        for e in theirs[n] if n in mine else ():
+            have = by.get(low(e["name"]))
+            if not have: out.append(Tip("add", n, e["name"], "", "", add(n, e, False)))
+            elif have["name"] != e["name"]: out.append(Tip("rename", n, e["name"], have["name"], e["name"], put(have, "name", e["name"])))
     return out

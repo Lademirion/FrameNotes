@@ -13,5 +13,14 @@
   {"name": "Adox FX-39 II", "favorite": false},
   {"name": "Fomadon Excel", "favorite": false},
   {"name": "Cinestill Df96", "favorite": false},
-  {"name": "Caffenol", "favorite": false}
+  {"name": "Caffenol", "favorite": false},
+  {"name": "Kodak Flexicolor C-41", "favorite": false},
+  {"name": "CineStill Cs41", "favorite": false},
+  {"name": "Bellini C-41", "favorite": false},
+  {"name": "Tetenal Colortec C-41", "favorite": false},
+  {"name": "Adox C-Tec C-41", "favorite": false},
+  {"name": "Rollei Colorchem C-41", "favorite": false},
+  {"name": "CineStill Cs6", "favorite": false},
+  {"name": "Bellini E-6", "favorite": false},
+  {"name": "Tetenal Colortec E-6", "favorite": false}
 ]

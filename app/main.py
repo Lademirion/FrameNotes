@@ -8,8 +8,8 @@ if sys.platform.startswith("linux") and "KDE" in os.environ.get("XDG_CURRENT_DES
 from PySide6.QtCore import QAbstractListModel, QEvent, QFileSystemWatcher, QItemSelectionModel, QModelIndex, QPoint, QRect, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QKeySequence, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QListView, QListWidget, QMainWindow,
-    QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSlider, QSplitter, QStyle, QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
-import engine as en, fields as fl, store as st, templates as tp
+    QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSlider, QSplitter, QStyle, QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget, QStyleOptionViewItem)
+import engine as en, lists, fields as fl, store as st, templates as tp
 from listwindow import ListWindow
 from dialogs import TITLES, About, AddField, Preview, Progress, SavePreset, Settings, ask, plural, say
 from mapview import MapDialog
@@ -42,17 +42,18 @@ class Reader(QThread):
 
 class Photos(QAbstractListModel):
     def __init__(self, thumbs):
-        super().__init__(); self.files, self.pix, self.row = [], {}, {}; self.edited = set(); self.thumbs = thumbs; thumbs.sig.done.connect(self.arrived)
+        super().__init__(); self.files, self.pix, self.row = [], {}, {}; self.edited = set(); self.thumbs = thumbs; self.half = True; self.small = set(); self.on_screen = 40;      # small: photos with only a half-size thumbnail in memory
+        thumbs.sig.done.connect(self.arrived)
 
     def rowCount(self, p=QModelIndex()): return 0 if p.isValid() else len(self.files)
 
     def renamed(self, moves):
         """Same photos, same places, new names."""
-        self.files = [moves.get(f, f) for f in self.files]; self.pix = {moves.get(f, f): p for f, p in self.pix.items()}; self.row = {f: i for i, f in enumerate(self.files)}
+        self.files = [moves.get(f, f) for f in self.files]; self.pix = {moves.get(f, f): p for f, p in self.pix.items()}; self.small = {moves.get(f, f) for f in self.small}; self.row = {f: i for i, f in enumerate(self.files)}
         if self.files: self.dataChanged.emit(self.index(0), self.index(len(self.files) - 1))
 
     def set_files(self, files):
-        self.beginResetModel(); self.thumbs.forget(); self.files, self.pix = files, {}; self.row = {f: i for i, f in enumerate(files)}; self.endResetModel()
+        self.beginResetModel(); self.thumbs.forget(); self.files, self.pix = files, {}; self.small = set(); self.row = {f: i for i, f in enumerate(files)}; self.endResetModel()
 
     def data(self, i, role=Qt.DisplayRole):
         if not i.isValid(): return None
@@ -61,12 +62,28 @@ class Photos(QAbstractListModel):
         if role == Qt.UserRole: return f
         if role == Qt.UserRole + 1: return f in self.edited
         if role == Qt.DecorationRole:
-            if f not in self.pix: self.thumbs.ask(f)
-            return self.pix.get(f)
+            p = self.pix.pop(f, None)
+            if p is not None: self.pix[f] = p          # the ones used last are at the end
+            if p is None or not self.half and f in self.small: self.thumbs.ask(f, self.half)
+            return p
 
     def arrived(self, f, img):
+        self.thumbs.asked.discard(f)
         if f in self.row:
-            self.pix[f] = QPixmap.fromImage(img) if not img.isNull() else False; i = self.index(self.row[f]); self.dataChanged.emit(i, i)
+            self.pix.pop(f, None); self.pix[f] = QPixmap.fromImage(img) if not img.isNull() else False; (self.small.add if img.text("half") else self.small.discard)(f); self.tidy(); i = self.index(self.row[f]); self.dataChanged.emit(i, i)
+
+
+    def tidy(self):
+        """Keeps a few screens of thumbnails in memory. The rest is read from the cache on disk when you scroll back."""
+        most = max(120, 3 * self.on_screen)
+        while len(self.pix) > most: f = next(iter(self.pix)); del self.pix[f]; self.small.discard(f)
+
+    def looks(self, tile, view, scale):
+        """How the photos are shown now: size of a tile and of the window, and how many real pixels one pixel is."""
+        self.on_screen = (view.width() // max(1, tile.width()) + 1) * (view.height() // max(1, tile.height()) + 2); self.thumbs.keep = 2 * self.on_screen; self.half = (tile.width() - 22) * scale <= thumbs.HALF
+        for f, p in self.pix.items() if self.half else ():
+            if p and f not in self.small: self.pix[f] = p.scaled(thumbs.HALF, thumbs.HALF, Qt.KeepAspectRatio, Qt.SmoothTransformation) if max(p.width(), p.height()) > thumbs.HALF else p; self.small.add(f)
+        self.tidy()
 
 
 class Tile(QStyledItemDelegate):
@@ -107,6 +124,13 @@ class Grid(QListView):
         super().__init__(objectName="grid"); self.setViewMode(QListView.IconMode); self.setResizeMode(QListView.Adjust); self.setMovement(QListView.Static)
         self.setSelectionMode(QListView.ExtendedSelection); self.setUniformItemSizes(True); self.setVerticalScrollMode(QListView.ScrollPerPixel); self.setMouseTracking(True)
         self.setSpacing(2); self.pan = None; self.verticalScrollBar().setSingleStep(40); self.setAccessibleName("Photos"); self.before = []; self.swallow = False; self.over = -1; self.wait = QTimer(self); self.wait.setSingleShot(True); self.wait.setInterval(450); self.wait.timeout.connect(lambda: self.rest.emit(self.over))
+
+    def resizeEvent(self, e): super().resizeEvent(e); self.tell()
+
+    def tell(self):
+        """Lets the list know how much of it is on screen."""
+        d = self.itemDelegate(); o = QStyleOptionViewItem(); self.initViewItemOption(o)
+        if isinstance(d, Tile) and isinstance(self.model(), Photos): self.model().looks(d.sizeHint(o, None), self.viewport().size(), self.devicePixelRatioF())
 
     def wheelEvent(self, e):
         self.unhover()
@@ -232,7 +256,7 @@ class Window(QMainWindow):
         self.hover.look_at(f, self.model.pix.get(f), r, s["hover_size"], self.photo_info(f) if s["info_on_hover"] else [])
 
     def view(self, row):
-        self.hover.go(); d = Viewer(self, self.model, row, self.photo_info, self.store.settings, self.thumbs); d.exec(); self.quiet_save(); self.grid.setFocus()
+        self.hover.go(); d = Viewer(self, self.model, row, self.photo_info, self.store.settings, self.thumbs); d.exec(); d.deleteLater(); self.quiet_save(); self.grid.setFocus()
 
     def toast(self, text, ms=6000):
         """A short message above the buttons."""
@@ -320,7 +344,7 @@ class Window(QMainWindow):
 
     def set_zoom(self, z):
         z = min(ZOOMS, key=lambda a: abs(a - z)); self.store.settings["zoom_percent"] = z; self.tile.zoom = z; self.zl.setText(f"{z}%"); self.slider.blockSignals(True); self.slider.setValue(ZOOMS.index(z)); self.slider.blockSignals(False)
-        i = self.grid.currentIndex(); self.tile.sizeHintChanged.emit(QModelIndex()); self.grid.scheduleDelayedItemsLayout()
+        i = self.grid.currentIndex(); self.tile.sizeHintChanged.emit(QModelIndex()); self.grid.scheduleDelayedItemsLayout(); self.grid.tell()
         if i.isValid(): QTimer.singleShot(0, lambda: self.grid.scrollTo(i))
 
     def step_zoom(self, d): self.set_zoom(ZOOMS[max(0, min(len(ZOOMS) - 1, ZOOMS.index(self.tile.zoom) + d))])
@@ -513,9 +537,9 @@ class Window(QMainWindow):
         return self.store.find("cameras", self.effective("scanner" if f.id == "scan_lens" else "camera"))
 
     def show_list(self, r):
-        s, name = self.store, r.f.list; mount = None; nick = {s.label(e): str(e["nickname"]) for e in s.cameras if e.get("nickname")} if name in ("cameras", "scanners") else {}
+        s, name = self.store, r.f.list; mount = None; nick = {s.label(e): ", ".join(lists.as_list(e["nickname"])) for e in (s.films if name == "films" else s.cameras) if e.get("nickname")} if name in ("cameras", "scanners", "films") else {}
         if name in st.LISTS:
-            es = getattr(s, name); digital = [e for e in s.cameras if e.get("type") == "digital"]; cam = self.lens_camera(r.f) if name == "lenses" else None
+            how = s.settings["list_order"]; es = lists.ordered(getattr(s, name), how.get(name)); digital = [e for e in lists.ordered(s.cameras, how.get("cameras")) if e.get("type") == "digital"]; cam = self.lens_camera(r.f) if name == "lenses" else None
             fits = [e for e in es if s.lens_fits(e, cam)] if cam else es
             if cam and not fits: fits, cam = es, None
             if cam:
@@ -534,8 +558,9 @@ class Window(QMainWindow):
             if name in ("cameras", "scanners"):
                 sec += brands("Digital cameras", digital)
         else:
-            d = s.values.setdefault(name, {"options": [], "favorites": []}); fav = list(map(str, d["favorites"]))
-            sec = ([(Part("Favourites"), []), ("", [(o, True) for o in fav]), (Part("All"), [])] if fav else []) + [("", [(str(o), str(o) in fav) for o in d["options"]])]; n = 2 if fav else 0
+            d = s.values.setdefault(name, {"options": [], "favorites": []}); fav = [str(x) for x in d["favorites"] if name not in st.SHARED or x in d["options"]]; opts = list(map(str, d["options"]))
+            if s.settings["list_order"].get("v:" + name) == "name": opts.sort(key=lists.natural); fav.sort(key=lists.natural)
+            sec = ([(Part("Favourites"), []), ("", [(o, True) for o in fav]), (Part("All"), [])] if fav else []) + [("", [(o, o in fav) for o in opts])]; n = 2 if fav else 0
         r.popup(sec, mount, nick, n if s.settings["only_favourites"] else 0)
 
     def star(self, f, t):
@@ -664,6 +689,7 @@ class Window(QMainWindow):
                 if new: x = {**(en.iso_from_film(m, d, self.store) if self.store.settings["iso_from_film"] else {}), **en.focal_from_lens(m, d, self.store)}; new.update(x)
                 if new.get("iso") and new["iso"] == fl.read(fl.BY_ID["iso"], m): del new["iso"]
                 d = {**self.waiting(f), **new}
+            if film and "film" not in d and (e := self.store.find("films", film)) and self.store.label(e).lower() != film.lower(): new["film"] = d["film"] = self.store.label(e)       # it has another name in the list now
             get = en.after(m, d, self.known); lens = get("lens")
             if self.store.settings["tags_from_data"]:
                 words, have = en.with_tags(m, d, get, self.store, True)
@@ -681,7 +707,7 @@ class Window(QMainWindow):
             self.thumbs.pause(); self.hover.pool.clear(); self.hover.pool.waitForDone(); gc.collect(); return job(w)      # let go of all photos first
         self.hover.go()
         try: return self.guard(lambda: Progress(self, title, run).go())
-        finally: self.thumbs.resume(self.model.pix); self.grid.viewport().update()
+        finally: self.thumbs.resume(); self.grid.viewport().update()
 
     def apply(self):
         """Returns True when everything was written."""

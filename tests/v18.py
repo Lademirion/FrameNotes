@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Film tags in the fields, other stocks' tags, favourites with headings."""
 import sys, os, shutil, time
-R=os.environ["FRAMENOTES_ROOT"]; sys.path.insert(0,R+"/program/app"); shutil.rmtree(R+"/data",True)
+R=os.environ["FRAMENOTES_ROOT"]; sys.path.insert(0,R+"/program/app"); shutil.rmtree(R+"/data",True); import json as js; os.makedirs(R+"/data",exist_ok=True); open(R+"/data/fields.json","w").write(js.dumps([{**e,"show":True} for e in js.load(open(R+"/program/app/defaults/fields.json"))]))      # every field, also the ones that start out hidden
 import main as M, engine as en, fields as fl
 W="/tmp/work18"; shutil.rmtree(W,True); os.makedirs(W)
 for i in range(1,7): shutil.copy(f"/tmp/samples/Roll12_0{i}.jpg",W)

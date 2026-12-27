@@ -8,7 +8,7 @@ def old(n):
     """A list the way version 1.x wrote it."""
     o=json.load(open(f"{APP}/defaults/{n}.json"))
     if n=="films": [e.pop("tags") for e in o]
-    if n=="cameras": [e.update(adapts=["Minolta A"]) for e in o if e["mount"]=="Sony A"]
+    if n=="cameras": [e.update(mount="Sony A",adapts=["Minolta A"]) for e in o if e["make"]=="Sony" and e["mount"]=="Minolta/Sony A"]
     if n=="values": o.update(photographer={"options":[],"favorites":[]},lab={"options":[],"favorites":[]},developer={"options":["Kodak D-76"],"favorites":[]})
     (D/f"{n}.json").write_text(json.dumps(o,ensure_ascii=False))
 for n in ("cameras","lenses","films","scanners","values","fields"): old(n)
@@ -22,7 +22,7 @@ ed("films",lambda v:v+[{"make":"Lucky","name":"New 400"}]); ed("films",lambda v:
 import store as S
 s=S.Store(); s.create_missing(); s.add_new_items()
 ok(s.values["photographer"]=={"options":["Åsa Test"],"favorites":["Åsa Test"]} and s.values["developer"]["options"]==["Only this"],"photographers moved"); print((D/"photographers.json").read_text())
-ok("photographer" not in json.loads((D/"values.json").read_text()),"values.json without them"); f=s.find("films","Lucky C200"); ok(f["tags"]==["Lucky 200"] and s.find("films","Lucky New 400")["tags"]==["New 400"] and s.find("films","Kodak Portra 400")["favorite"],"tags added, favourites kept"); ok([b["mounts"] for b in s.definitions["camera_brands"] if b["name"]=="MyBrand"]==[["Nikon F"]],"own brand learnt"); ok(s.find("cameras","Sony ILCE-7M4") is None or True,""); ok(all(not S.as_list(c["adapts"]) for c in s.cameras if c.get("make")=="Sony"),"adapts tidied"); a=s.find("cameras","Sony DSLR-A500"); ok(any(s.lens_fits(l,a) and l["mount"]=="Minolta A" for l in s.lenses),"Minolta A still fits Sony A")
+ok("photographer" not in json.loads((D/"values.json").read_text()),"values.json without them"); f=s.find("films","Lucky C200"); ok(f["tags"]==["Lucky 200"] and s.find("films","Lucky New 400")["tags"]==["New 400"] and s.find("films","Kodak Portra 400")["favorite"],"tags added, favourites kept"); ok([b["mounts"] for b in s.definitions["camera_brands"] if b["name"]=="MyBrand"]==[["Nikon F"]],"own brand learnt"); ok(s.find("cameras","Sony ILCE-7M4") is None or True,""); ok(all(not S.as_list(c["adapts"]) for c in s.cameras if c.get("make")=="Sony"),"adapts tidied"); a=s.find("cameras","Sony DSLR-A500"); ok(any(s.lens_fits(l,a) and "Minolta/Sony A" in S.as_list(l["mount"]) and l["make"]=="Minolta" for l in s.lenses),"Minolta A still fits Sony A")
 print(s.to_check(), [(e["name"],s.rules().problems("cameras",e)) for e in s.cameras if s.rules().problems("cameras",e)]); ok("no name" in (D/"cameras.json").read_text(),"nameless entry not lost")
 s2=S.Store(); ok(all(getattr(s2,n)==getattr(s,n) for n in S.FILES),"same after restart"); s2.create_missing(); s2.add_new_items(); b={p.name:p.read_bytes() for p in D.glob("*.json")}; S.Store().create_missing(); ok(b=={p.name:p.read_bytes() for p in D.glob("*.json")},"nothing rewritten")
 # edited outside and inside at the same time

@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QGridLayout, 
 import engine as en, presetfiles as pf, templates as tp
 
 SAMPLE = {"camera": "Minolta XD-5", "lens": "Minolta MD 50mm f/1.7", "film": "CineStill 400D", "scanner": "Sony DSLR-A500", "scan_lens": "Sony DT 30mm f/2.8 Macro SAM", "iso": "400", "aperture": "f/5.6", "shutter": "1/250",
-          "focal": "50", "roll": "12", "frame": "7", "film_format": "135", "process": "C-41", "date": "2026-01-24 14:30", "photographer": "Your name", "title": "Title", "place": "Place", "city": "City", "region": "Region", "country": "Country", "lab": "Lab", "developer": "Developer"}
+          "focal": "50", "roll": "12", "frame": "7", "film_format": "35mm", "process": "C-41", "date": "2026-01-24 14:30", "photographer": "Your name", "title": "Title", "place": "Place", "city": "City", "region": "Region", "country": "Country", "lab": "Lab", "developer": "Developer"}
 
 
 class Chip(QPushButton):
